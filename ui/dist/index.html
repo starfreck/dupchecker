@@ -155,11 +155,11 @@
 
     /* Source strip */
     .sources {
-      display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--border);
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); border-bottom: 1px solid var(--border);
       background: var(--surface-2); flex-shrink: 0;
     }
     .src-pane {
-      display: flex; align-items: center; gap: 8px; padding: 8px 12px; min-width: 0;
+      display: flex; align-items: center; gap: 8px; padding: 8px 12px; min-width: 0; flex-wrap: wrap;
     }
     .src-pane:first-child { border-right: 1px solid var(--border); }
     .src-label { font-size: 11.5px; font-weight: 600; color: var(--muted); width: 58px; flex-shrink: 0; }
@@ -568,6 +568,7 @@
         $("statDups").textContent = "";
       }
       updateDeleteBtn();
+      updateEmptyCta();
       render();
     }
 
@@ -659,8 +660,17 @@
     }
 
     let zoomPct = Number(localStorage.getItem("dc_zoom") || "100");
+    function updateEmptyCta() {
+      const btn = $("emptyPickBtn");
+      const hasA = !!$("pathA").value.trim();
+      const hasB = !!$("pathB").value.trim();
+      if (!hasA) btn.textContent = "Choose Source Folder";
+      else if (!hasB) btn.textContent = "Choose Compare Folder";
+      else btn.textContent = "Scan Now";
+    }
+
     function applyZoom() {
-      zoomPct = Math.max(75, Math.min(160, zoomPct));
+      zoomPct = Math.max(80, Math.min(130, zoomPct));
       document.body.style.zoom = (zoomPct / 100).toString();
       localStorage.setItem("dc_zoom", String(zoomPct));
     }
@@ -688,8 +698,8 @@
       }
     });
 
-    $("pathA").addEventListener("input", () => { saveInputs(); renderSidebar(); });
-    $("pathB").addEventListener("input", () => { saveInputs(); renderSidebar(); });
+    $("pathA").addEventListener("input", () => { saveInputs(); renderSidebar(); updateEmptyCta(); });
+    $("pathB").addEventListener("input", () => { saveInputs(); renderSidebar(); updateEmptyCta(); });
 
     /* -------- Helpers -------- */
     function fmtBytes(b) {
@@ -720,6 +730,7 @@
           $(inputId).value = p;
           saveInputs();
           renderSidebar();
+          updateEmptyCta();
         }
       });
     }
@@ -729,8 +740,21 @@
     bindPicker("pickBDir", "pick_folder", "pathB");
     $("emptyPickBtn").addEventListener("click", async () => {
       if (!invoke) return;
-      const p = await invoke("pick_folder");
-      if (p) $("pathA").value = p;
+      const hasA = !!$("pathA").value.trim();
+      const hasB = !!$("pathB").value.trim();
+      if (!hasA) {
+        const p = await invoke("pick_folder");
+        if (p) $("pathA").value = p;
+      } else if (!hasB) {
+        const p = await invoke("pick_folder");
+        if (p) $("pathB").value = p;
+      } else {
+        $("run").click();
+        return;
+      }
+      saveInputs();
+      renderSidebar();
+      updateEmptyCta();
     });
 
     function updateDeleteBtn() {
