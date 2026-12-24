@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "DupCheck",
+  "productName": "TwinCheck",
   "version": "0.1.0",
-  "identifier": "com.local.dupcheck",
+  "identifier": "com.local.twincheck",
   "build": {
     "frontendDist": "../dist"
   },
@@ -10,7 +10,7 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "DupCheck — ZIP vs Folder",
+        "title": "TwinCheck",
         "width": 980,
         "height": 680
       }
