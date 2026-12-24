@@ -19,6 +19,25 @@
   #define PATH_SEP '/'
 #endif
 
+static char *xstrdup(const char *s) {
+    size_t n = strlen(s) + 1;
+    char *p = (char *)malloc(n);
+    if (!p) { fprintf(stderr, "out of memory\n"); exit(2); }
+    memcpy(p, s, n);
+    return p;
+}
+
+static int is_dir_path(const char *path) {
+#ifdef _WIN32
+    DWORD attr = GetFileAttributesA(path);
+    return (attr != INVALID_FILE_ATTRIBUTES) && (attr & FILE_ATTRIBUTE_DIRECTORY);
+#else
+    struct stat st;
+    if (stat(path, &st) != 0) return 0;
+    return S_ISDIR(st.st_mode);
+#endif
+}
+
 /* -------- CRC32 (IEEE 802.3, matches ZIP header CRC32) -------- */
 static uint32_t crc_table[256];
 static int crc_ready = 0;
@@ -100,14 +119,6 @@ static void map_init(Map *m, size_t cap) {
     if (!m->buckets) { fprintf(stderr, "out of memory\n"); exit(2); }
 }
 
-static char *xstrdup(const char *s) {
-    size_t n = strlen(s) + 1;
-    char *p = (char *)malloc(n);
-    if (!p) { fprintf(stderr, "out of memory\n"); exit(2); }
-    memcpy(p, s, n);
-    return p;
-}
-
 static void map_put(Map *m, uint64_t size, uint32_t crc, const char *name) {
     size_t idx = (size_t)(mix_key(size, crc) % m->cap);
     Entry *e = (Entry *)malloc(sizeof(Entry));
@@ -159,8 +170,46 @@ static void print_json_str(const char *s) {
     putchar('"');
 }
 
+/* -------- Emit context -------- */
+typedef struct {
+    const Map *ref_map;
+    int json;
+    int ref_is_zip;
+    int src_is_zip;
+    uint64_t src_files;
+    uint64_t duplicates;
+    uint64_t dup_bytes;
+    int first_json;
+} ScanCtx;
+
+static void record_item(const char *path, uint64_t size, uint32_t crc, ScanCtx *ctx) {
+    ctx->src_files++;
+    Entry *hit = map_find(ctx->ref_map, size, crc);
+    if (!hit) return;
+
+    ctx->duplicates++;
+    ctx->dup_bytes += size;
+
+    if (ctx->json) {
+        if (!ctx->first_json) putchar(',');
+        ctx->first_json = 0;
+        fputs("{\"a_path\":", stdout);
+        print_json_str(hit->name);
+        fputs(",\"b_path\":", stdout);
+        print_json_str(path);
+        printf(",\"size\":%llu,\"crc32\":\"%08x\"}", (unsigned long long)size, crc);
+    } else {
+        const char *pa = ctx->ref_is_zip ? "zip:" : "";
+        const char *pb = ctx->src_is_zip ? "zip:" : "";
+        printf("DUP [%08x] %llu B | %s%s  ==  %s%s\n",
+               crc, (unsigned long long)size, pa, hit->name, pb, path);
+    }
+}
+
 /* -------- ZIP / ZIP64 central directory reader -------- */
-static int load_zip_entries(const char *zip_path, Map *m) {
+typedef void (*ZipEntryFn)(const char *name, uint64_t size, uint32_t crc, void *user);
+
+static int visit_zip_entries(const char *zip_path, ZipEntryFn fn, void *user) {
     FILE *fp = fopen(zip_path, "rb");
     if (!fp) {
         fprintf(stderr, "cannot open zip: %s (%s)\n", zip_path, strerror(errno));
@@ -169,9 +218,8 @@ static int load_zip_entries(const char *zip_path, Map *m) {
 
     if (fseek64(fp, 0, SEEK_END) != 0) { fclose(fp); return -1; }
     int64_t file_size = ftell64(fp);
-    if (file_size < 22) { fprintf(stderr, "zip too small\n"); fclose(fp); return -1; }
+    if (file_size < 22) { fprintf(stderr, "zip too small: %s\n", zip_path); fclose(fp); return -1; }
 
-    /* Search last up to 65557 bytes for EOCD signature 0x06054b50 */
     int64_t search_len = file_size < 65557 ? file_size : 65557;
     uint8_t *tail = (uint8_t *)malloc((size_t)search_len);
     if (!tail) { fclose(fp); return -1; }
@@ -188,7 +236,7 @@ static int load_zip_entries(const char *zip_path, Map *m) {
         }
     }
     if (eocd_off < 0) {
-        fprintf(stderr, "EOCD signature not found in zip\n");
+        fprintf(stderr, "EOCD signature not found in zip: %s\n", zip_path);
         free(tail); fclose(fp); return -1;
     }
 
@@ -198,7 +246,6 @@ static int load_zip_entries(const char *zip_path, Map *m) {
     uint64_t total_entries = read_u16(eocd + 10);
     free(tail);
 
-    /* ZIP64 EOCD locator sits 20 bytes before EOCD */
     if ((cd_size == 0xFFFFFFFFu || cd_off == 0xFFFFFFFFu || total_entries == 0xFFFFu) && eocd_off >= 20) {
         uint8_t loc[20];
         fseek64(fp, eocd_off - 20, SEEK_SET);
@@ -215,7 +262,7 @@ static int load_zip_entries(const char *zip_path, Map *m) {
     }
 
     if (fseek64(fp, (int64_t)cd_off, SEEK_SET) != 0) {
-        fprintf(stderr, "cannot seek to central directory\n");
+        fprintf(stderr, "cannot seek to central directory: %s\n", zip_path);
         fclose(fp); return -1;
     }
 
@@ -264,12 +311,11 @@ static int load_zip_entries(const char *zip_path, Map *m) {
         if (comment_len > 0) fseek64(fp, comment_len, SEEK_CUR);
         bytes_read += 46 + name_len + extra_len + comment_len;
 
-        /* Skip directory entries */
         if (name_len == 0 || name[name_len - 1] == '/') {
             free(name);
             continue;
         }
-        map_put(m, uncomp_size, crc, name);
+        fn(name, uncomp_size, crc, user);
         free(name);
     }
 
@@ -277,44 +323,18 @@ static int load_zip_entries(const char *zip_path, Map *m) {
     return 0;
 }
 
-/* -------- Recursive folder scanner -------- */
-typedef struct {
-    const Map *zip_map;
-    int json;
-    uint64_t folder_files;
-    uint64_t duplicates;
-    uint64_t dup_bytes;
-    int first_json;
-} ScanCtx;
-
-static void handle_file(const char *path, ScanCtx *ctx) {
-    uint32_t crc = 0;
-    uint64_t size = 0;
-    if (file_crc32_and_size(path, &crc, &size) != 0) {
-        fprintf(stderr, "skip unreadable: %s\n", path);
-        return;
-    }
-    ctx->folder_files++;
-    Entry *hit = map_find(ctx->zip_map, size, crc);
-    if (!hit) return;
-
-    ctx->duplicates++;
-    ctx->dup_bytes += size;
-
-    if (ctx->json) {
-        if (!ctx->first_json) putchar(',');
-        ctx->first_json = 0;
-        fputs("{\"folder_path\":", stdout);
-        print_json_str(path);
-        fputs(",\"zip_entry\":", stdout);
-        print_json_str(hit->name);
-        printf(",\"size\":%llu,\"crc32\":\"%08x\"}", (unsigned long long)size, crc);
-    } else {
-        printf("DUP [%08x] %llu B | %s  ==  zip:%s\n", crc, (unsigned long long)size, path, hit->name);
-    }
+static void zip_to_map(const char *name, uint64_t size, uint32_t crc, void *user) {
+    map_put((Map *)user, size, crc, name);
 }
 
-static void walk_dir(const char *dir, ScanCtx *ctx) {
+static void zip_to_scan(const char *name, uint64_t size, uint32_t crc, void *user) {
+    record_item(name, size, crc, (ScanCtx *)user);
+}
+
+/* -------- Recursive folder scanner -------- */
+typedef void (*FileFn)(const char *path, void *user);
+
+static void walk_dir(const char *dir, FileFn fn, void *user) {
 #ifdef _WIN32
     size_t len = strlen(dir);
     char *pat = (char *)malloc(len + 4);
@@ -330,8 +350,8 @@ static void walk_dir(const char *dir, ScanCtx *ctx) {
         char *child = (char *)malloc(plen);
         if (!child) continue;
         sprintf(child, "%s%c%s", dir, PATH_SEP, fd.cFileName);
-        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) walk_dir(child, ctx);
-        else handle_file(child, ctx);
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) walk_dir(child, fn, user);
+        else fn(child, user);
         free(child);
     } while (FindNextFileA(h, &fd));
     FindClose(h);
@@ -347,8 +367,8 @@ static void walk_dir(const char *dir, ScanCtx *ctx) {
         sprintf(child, "%s%c%s", dir, PATH_SEP, ent->d_name);
         struct stat st;
         if (stat(child, &st) == 0) {
-            if (S_ISDIR(st.st_mode)) walk_dir(child, ctx);
-            else if (S_ISREG(st.st_mode)) handle_file(child, ctx);
+            if (S_ISDIR(st.st_mode)) walk_dir(child, fn, user);
+            else if (S_ISREG(st.st_mode)) fn(child, user);
         }
         free(child);
     }
@@ -356,46 +376,86 @@ static void walk_dir(const char *dir, ScanCtx *ctx) {
 #endif
 }
 
+static void file_to_map(const char *path, void *user) {
+    uint32_t crc = 0;
+    uint64_t size = 0;
+    if (file_crc32_and_size(path, &crc, &size) != 0) {
+        fprintf(stderr, "skip unreadable: %s\n", path);
+        return;
+    }
+    map_put((Map *)user, size, crc, path);
+}
+
+static void file_to_scan(const char *path, void *user) {
+    uint32_t crc = 0;
+    uint64_t size = 0;
+    if (file_crc32_and_size(path, &crc, &size) != 0) {
+        fprintf(stderr, "skip unreadable: %s\n", path);
+        return;
+    }
+    record_item(path, size, crc, (ScanCtx *)user);
+}
+
 int main(int argc, char **argv) {
-    const char *zip_path = NULL;
-    const char *dir_path = NULL;
+    const char *path_a = NULL;
+    const char *path_b = NULL;
     int json = 0;
 
     for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "--zip") == 0 && i + 1 < argc) zip_path = argv[++i];
-        else if (strcmp(argv[i], "--dir") == 0 && i + 1 < argc) dir_path = argv[++i];
+        if ((strcmp(argv[i], "--a") == 0 || strcmp(argv[i], "--zip") == 0) && i + 1 < argc) path_a = argv[++i];
+        else if ((strcmp(argv[i], "--b") == 0 || strcmp(argv[i], "--dir") == 0) && i + 1 < argc) path_b = argv[++i];
         else if (strcmp(argv[i], "--json") == 0) json = 1;
     }
 
-    if (!zip_path || !dir_path) {
-        fprintf(stderr, "Usage: %s --zip <file.zip> --dir <folder> [--json]\n", argv[0]);
+    if (!path_a || !path_b) {
+        fprintf(stderr, "Usage: %s --a <zip-or-folder> --b <zip-or-folder> [--json]\n", argv[0]);
         return 1;
     }
 
-    Map zip_map;
-    map_init(&zip_map, 131072);
-    if (load_zip_entries(zip_path, &zip_map) != 0) {
-        map_free(&zip_map);
-        return 1;
+    int a_is_zip = !is_dir_path(path_a);
+    int b_is_zip = !is_dir_path(path_b);
+
+    Map map_a;
+    map_init(&map_a, 131072);
+    if (a_is_zip) {
+        if (visit_zip_entries(path_a, zip_to_map, &map_a) != 0) {
+            map_free(&map_a);
+            return 1;
+        }
+    } else {
+        walk_dir(path_a, file_to_map, &map_a);
     }
 
-    ScanCtx ctx = { &zip_map, json, 0, 0, 0, 1 };
+    ScanCtx ctx = { &map_a, json, a_is_zip, b_is_zip, 0, 0, 0, 1 };
     if (json) fputs("{\"duplicates\":[", stdout);
-    walk_dir(dir_path, &ctx);
+
+    if (b_is_zip) {
+        if (visit_zip_entries(path_b, zip_to_scan, &ctx) != 0) {
+            map_free(&map_a);
+            return 1;
+        }
+    } else {
+        walk_dir(path_b, file_to_scan, &ctx);
+    }
+
     if (json) {
-        printf("],\"zip_files\":%zu,\"folder_files\":%llu,\"duplicate_count\":%llu,\"duplicate_bytes\":%llu}\n",
-               zip_map.count,
-               (unsigned long long)ctx.folder_files,
+        printf("],\"a_type\":\"%s\",\"b_type\":\"%s\",\"a_files\":%zu,\"b_files\":%llu,\"duplicate_count\":%llu,\"duplicate_bytes\":%llu}\n",
+               a_is_zip ? "zip" : "folder",
+               b_is_zip ? "zip" : "folder",
+               map_a.count,
+               (unsigned long long)ctx.src_files,
                (unsigned long long)ctx.duplicates,
                (unsigned long long)ctx.dup_bytes);
     } else {
-        printf("\nSummary: zip=%zu files, folder=%llu files, duplicates=%llu (%llu bytes)\n",
-               zip_map.count,
-               (unsigned long long)ctx.folder_files,
+        printf("\nSummary: A(%s)=%zu files, B(%s)=%llu files, duplicates=%llu (%llu bytes)\n",
+               a_is_zip ? "zip" : "folder",
+               map_a.count,
+               b_is_zip ? "zip" : "folder",
+               (unsigned long long)ctx.src_files,
                (unsigned long long)ctx.duplicates,
                (unsigned long long)ctx.dup_bytes);
     }
 
-    map_free(&zip_map);
+    map_free(&map_a);
     return 0;
 }

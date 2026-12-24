@@ -21,11 +21,36 @@ fn dupcheck_bin() -> PathBuf {
 }
 
 #[tauri::command]
-async fn scan_duplicates(zip_path: String, dir_path: String) -> Result<String, String> {
+async fn pick_zip() -> Option<String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        rfd::FileDialog::new()
+            .add_filter("ZIP archives", &["zip"])
+            .pick_file()
+            .map(|p| p.display().to_string())
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+#[tauri::command]
+async fn pick_folder() -> Option<String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        rfd::FileDialog::new()
+            .pick_folder()
+            .map(|p| p.display().to_string())
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+#[tauri::command]
+async fn scan_duplicates(path_a: String, path_b: String) -> Result<String, String> {
     let bin = dupcheck_bin();
     let out = tauri::async_runtime::spawn_blocking(move || {
         Command::new(&bin)
-            .args(["--zip", &zip_path, "--dir", &dir_path, "--json"])
+            .args(["--a", &path_a, "--b", &path_b, "--json"])
             .output()
             .map_err(|e| format!("Failed to run {}: {}", bin.display(), e))
     })
@@ -41,7 +66,7 @@ async fn scan_duplicates(zip_path: String, dir_path: String) -> Result<String, S
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![scan_duplicates])
+        .invoke_handler(tauri::generate_handler![pick_zip, pick_folder, scan_duplicates])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
