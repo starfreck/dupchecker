@@ -5,6 +5,9 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: write
+
 jobs:
   build-windows:
     runs-on: windows-latest
@@ -37,6 +40,19 @@ jobs:
         with:
           name: dupcheck-windows
           path: |
+            c/dupcheck.exe
+            ui/src-tauri/target/release/bundle/msi/*.msi
+            ui/src-tauri/target/release/bundle/nsis/*.exe
+
+      - name: Publish rolling release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: DupCheck Latest (Rolling)
+          body: Rolling Windows build from commit ${{ github.sha }}
+          prerelease: true
+          make_latest: "true"
+          files: |
             c/dupcheck.exe
             ui/src-tauri/target/release/bundle/msi/*.msi
             ui/src-tauri/target/release/bundle/nsis/*.exe
