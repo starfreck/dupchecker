@@ -11,6 +11,10 @@ fn dupcheck_bin() -> PathBuf {
             if beside.exists() {
                 return beside;
             }
+            let in_bin = dir.join("bin").join(exe);
+            if in_bin.exists() {
+                return in_bin;
+            }
         }
     }
     PathBuf::from(exe)

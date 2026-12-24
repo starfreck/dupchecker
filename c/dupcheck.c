@@ -100,13 +100,21 @@ static void map_init(Map *m, size_t cap) {
     if (!m->buckets) { fprintf(stderr, "out of memory\n"); exit(2); }
 }
 
+static char *xstrdup(const char *s) {
+    size_t n = strlen(s) + 1;
+    char *p = (char *)malloc(n);
+    if (!p) { fprintf(stderr, "out of memory\n"); exit(2); }
+    memcpy(p, s, n);
+    return p;
+}
+
 static void map_put(Map *m, uint64_t size, uint32_t crc, const char *name) {
     size_t idx = (size_t)(mix_key(size, crc) % m->cap);
     Entry *e = (Entry *)malloc(sizeof(Entry));
     if (!e) { fprintf(stderr, "out of memory\n"); exit(2); }
     e->size = size;
     e->crc = crc;
-    e->name = strdup(name);
+    e->name = xstrdup(name);
     e->next = m->buckets[idx];
     m->buckets[idx] = e;
     m->count++;
