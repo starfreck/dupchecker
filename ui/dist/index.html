@@ -1,0 +1,906 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>TwinCheck</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --sidebar: #f3f4f6;
+      --bg: #ffffff;
+      --surface: #ffffff;
+      --surface-2: #f6f7f9;
+      --hover: #e9ebee;
+      --border: #e2e5e9;
+      --text: #111317;
+      --muted: #525866;
+      --accent: #2563eb;
+      --accent: AccentColor;
+      --accent-text: #ffffff;
+      --accent-text: AccentColorText;
+      --accent-hover: #1d4ed8;
+      --danger: #d1242f;
+      --danger-soft: rgba(209, 36, 47, 0.08);
+      --danger-border: rgba(209, 36, 47, 0.28);
+      --badge-bg: #eef0f3;
+      --badge-fg: #525866;
+      --mono: ui-monospace, "Cascadia Code", "JetBrains Mono", SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", "Inter", system-ui, sans-serif;
+      --row-py: 5px;
+      --ctrl-h: 28px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --sidebar: #18191b;
+        --bg: #1e2023;
+        --surface: #26292e;
+        --surface-2: #1c1e22;
+        --hover: #2e3238;
+        --border: #2a2d33;
+        --text: #e6e8ec;
+        --muted: #9ca3af;
+        --accent: #4c8dff;
+        --accent: AccentColor;
+        --accent-text: #ffffff;
+        --accent-text: AccentColorText;
+        --accent-hover: #649dff;
+        --danger: #e06c75;
+        --danger-soft: rgba(224, 108, 117, 0.12);
+        --danger-border: rgba(224, 108, 117, 0.30);
+        --badge-bg: #26292e;
+        --badge-fg: #9ca3af;
+      }
+    }
+    :root[data-theme="dark"] {
+      --sidebar: #18191b;
+      --bg: #1e2023;
+      --surface: #26292e;
+      --surface-2: #1c1e22;
+      --hover: #2e3238;
+      --border: #2a2d33;
+      --text: #e6e8ec;
+      --muted: #9ca3af;
+      --accent: #4c8dff;
+      --accent: AccentColor;
+      --accent-text: #ffffff;
+      --accent-text: AccentColorText;
+      --accent-hover: #649dff;
+      --danger: #e06c75;
+      --danger-soft: rgba(224, 108, 117, 0.12);
+      --danger-border: rgba(224, 108, 117, 0.30);
+      --badge-bg: #26292e;
+      --badge-fg: #9ca3af;
+    }
+    :root[data-density="comfortable"] { --row-py: 8px; --ctrl-h: 32px; }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 13px; }
+    body { display: flex; flex-direction: column; overflow: hidden; }
+
+    .shell { display: flex; flex: 1; min-height: 0; }
+
+    /* Sidebar */
+    .sidebar {
+      width: 220px; flex-shrink: 0;
+      display: flex; flex-direction: column;
+      background: var(--sidebar); border-right: 1px solid var(--border);
+    }
+    .sidebar.collapsed { display: none; }
+    .side-brand {
+      height: 44px; padding: 0 12px; display: flex; align-items: center; gap: 8px;
+      font-weight: 600; font-size: 13px; border-bottom: 1px solid var(--border);
+    }
+    .side-nav { flex: 1; padding: 12px 8px; display: flex; flex-direction: column; gap: 2px; }
+    .side-label {
+      font-size: 11px; font-weight: 600; color: var(--muted);
+      padding: 4px 8px; text-transform: uppercase; letter-spacing: 0.04em;
+    }
+    .nav-btn {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      height: 30px; padding: 0 8px; border: 0; border-radius: 5px;
+      background: transparent; color: var(--text); font-size: 13px; font-weight: 500;
+      cursor: pointer; width: 100%; text-align: left;
+    }
+    .nav-btn:hover { background: var(--hover); }
+    .nav-btn.active { background: var(--hover); }
+    .nav-left { display: flex; align-items: center; gap: 8px; }
+    .nav-btn svg { width: 15px; height: 15px; color: var(--muted); flex-shrink: 0; }
+    .nav-btn.active svg { color: var(--text); }
+    .kbd { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+    .side-footer { padding: 8px; border-top: 1px solid var(--border); }
+
+    /* Workspace */
+    .workspace { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--bg); }
+    .view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    .view[hidden] { display: none; }
+
+    .header {
+      height: 44px; padding: 0 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      border-bottom: 1px solid var(--border); background: var(--bg); flex-shrink: 0;
+    }
+    .header-left { display: flex; align-items: center; gap: 8px; }
+    .header-title { font-size: 14px; font-weight: 600; }
+    .header-right { display: flex; align-items: center; gap: 8px; }
+
+    /* Controls */
+    button.ctrl, .ctrl-btn {
+      height: var(--ctrl-h); padding: 0 10px; border-radius: 5px;
+      border: 1px solid var(--border); background: var(--surface); color: var(--text);
+      font-family: var(--sans); font-size: 12.5px; font-weight: 500;
+      cursor: pointer; white-space: nowrap; flex-shrink: 0;
+    }
+    button.ctrl:hover:not(:disabled) { background: var(--hover); }
+    button.ctrl:disabled { opacity: 0.42; cursor: not-allowed; }
+    button.ghost {
+      height: 28px; padding: 0 8px; border: 0; border-radius: 5px;
+      background: transparent; color: var(--muted); cursor: pointer;
+      display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px;
+    }
+    button.ghost:hover { background: var(--hover); color: var(--text); }
+    button.primary {
+      height: var(--ctrl-h); padding: 0 14px; border: 0; border-radius: 5px;
+      background: var(--accent); color: var(--accent-text); font-size: 12.5px; font-weight: 600;
+      cursor: pointer; white-space: nowrap; flex-shrink: 0;
+    }
+    button.primary:hover:not(:disabled) { filter: brightness(0.92); }
+    button.primary:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.danger {
+      height: var(--ctrl-h); padding: 0 10px; border-radius: 5px;
+      color: var(--danger); border: 1px solid var(--danger-border); background: var(--danger-soft);
+      font-size: 12px; font-weight: 500; cursor: pointer; white-space: nowrap;
+    }
+    button.danger:disabled { opacity: 0.4; cursor: not-allowed; }
+    button.sm { height: 22px; padding: 0 6px; font-size: 11px; }
+
+    /* Source strip */
+    .sources {
+      display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--border);
+      background: var(--surface-2); flex-shrink: 0;
+    }
+    .src-pane {
+      display: flex; align-items: center; gap: 8px; padding: 8px 12px; min-width: 0;
+    }
+    .src-pane:first-child { border-right: 1px solid var(--border); }
+    .src-label { font-size: 11.5px; font-weight: 600; color: var(--muted); width: 58px; flex-shrink: 0; }
+    .src-pane input {
+      flex: 1; min-width: 0; height: var(--ctrl-h); padding: 0 8px;
+      border: 1px solid var(--border); border-radius: 5px;
+      background: var(--bg); color: var(--text);
+      font-family: var(--mono); font-size: 11.5px; outline: none;
+    }
+    .src-pane input:focus { border-color: var(--accent); }
+
+    /* Toolbar */
+    .toolbar {
+      display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+      border-bottom: 1px solid var(--border); background: var(--bg); flex-shrink: 0; flex-wrap: wrap;
+    }
+    .toolbar input {
+      flex: 1; min-width: 180px; height: var(--ctrl-h); padding: 0 8px;
+      border: 1px solid var(--border); border-radius: 5px;
+      background: var(--surface-2); color: var(--text);
+      font-family: var(--mono); font-size: 11.5px; outline: none;
+    }
+    .toolbar input:focus { border-color: var(--accent); }
+    .sep { width: 1px; height: 16px; background: var(--border); }
+
+    .errbar {
+      padding: 8px 12px; font-size: 12px; font-family: var(--mono);
+      color: var(--danger); background: var(--danger-soft);
+      border-bottom: 1px solid var(--danger-border); white-space: pre-wrap; flex-shrink: 0;
+    }
+
+    /* Main table */
+    .main { flex: 1; overflow: auto; }
+    .empty {
+      height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 10px; color: var(--muted); text-align: center; padding: 24px;
+    }
+    .empty svg { width: 32px; height: 32px; opacity: 0.6; }
+    .empty p { margin: 0; font-size: 13px; }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; }
+    thead th {
+      position: sticky; top: 0; z-index: 2; height: 30px; padding: 0 12px; text-align: left;
+      background: var(--surface-2); border-bottom: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+      color: var(--muted); font-size: 11px; font-weight: 600;
+      text-transform: uppercase; letter-spacing: 0.04em;
+    }
+    thead th:last-child { border-right: 0; }
+    tbody tr:hover { background: var(--hover); }
+    td {
+      padding: var(--row-py) 12px; border-bottom: 1px solid var(--border);
+      border-right: 1px solid var(--border); overflow: hidden; vertical-align: middle;
+    }
+    td:last-child { border-right: 0; }
+    .side { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+    .side-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+    .side-left input[type="checkbox"] { margin: 0; accent-color: var(--accent); cursor: pointer; flex-shrink: 0; }
+    .path { font-family: var(--mono); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .path.deleted { text-decoration: line-through; color: var(--muted); }
+    .badge { font-family: var(--mono); font-size: 10px; padding: 1px 5px; border-radius: 4px; background: var(--badge-bg); color: var(--badge-fg); border: 1px solid var(--border); flex-shrink: 0; }
+    .num { font-family: var(--mono); font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+    .row-act { opacity: 0; transition: opacity 0.1s; }
+    tr:hover .row-act, tr:focus-within .row-act { opacity: 1; }
+
+    /* Settings (two-column Linear/Raycast style) */
+    .settings-body { flex: 1; min-height: 0; display: flex; overflow: hidden; }
+    .settings-rail {
+      width: 190px; flex-shrink: 0; padding: 12px 8px;
+      border-right: 1px solid var(--border); background: var(--surface-2);
+      display: flex; flex-direction: column; gap: 2px;
+    }
+    .settings-content { flex: 1; overflow: auto; padding: 24px; }
+    .settings-inner { max-width: 680px; }
+    .set-sec-title { font-size: 12px; font-weight: 600; color: var(--muted); margin: 0 0 8px; }
+    .set-group {
+      border: 1px solid var(--border); border-radius: 6px; background: var(--surface);
+      margin-bottom: 20px; overflow: hidden;
+    }
+    .set-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      padding: 12px 16px; border-bottom: 1px solid var(--border);
+    }
+    .set-row:last-child { border-bottom: 0; }
+    .set-label { font-size: 13px; font-weight: 500; }
+    .set-desc { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 5px; overflow: hidden; background: var(--bg); }
+    .seg button {
+      height: 26px; padding: 0 10px; border: 0; border-right: 1px solid var(--border);
+      background: transparent; color: var(--muted); font-size: 12px; font-weight: 500; cursor: pointer;
+    }
+    .seg button:last-child { border-right: 0; }
+    .seg button.active { background: var(--accent); color: var(--accent-text); }
+    .toggle {
+      display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); cursor: pointer;
+    }
+    .toggle input { accent-color: var(--accent); width: 15px; height: 15px; cursor: pointer; }
+
+    /* Status bar */
+    .statusbar {
+      height: 24px; padding: 0 12px; display: flex; align-items: center; justify-content: space-between;
+      border-top: 1px solid var(--border); background: var(--sidebar);
+      color: var(--muted); font-family: var(--mono); font-size: 11px; flex-shrink: 0;
+    }
+    .statusbar[hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="side-brand">
+        <svg width="18" height="18" viewBox="0 0 128 128" aria-hidden="true">
+          <rect width="128" height="128" rx="26" fill="#1b1e24"/>
+          <rect x="44" y="26" width="54" height="62" rx="10" fill="#2a3140" stroke="#528bff" stroke-width="6"/>
+          <rect x="30" y="40" width="54" height="62" rx="10" fill="#1b1e24" stroke="#d8dee9" stroke-width="6"/>
+          <path d="M44 71 L53 80 L71 61" fill="none" stroke="#528bff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>TwinCheck</span>
+      </div>
+      <div class="side-nav">
+        <div class="side-label" style="display:flex;align-items:center;justify-content:space-between">
+          <span>Compares</span>
+          <button class="ghost sm" id="newCompareBtn" title="New parallel compare" style="height:20px;padding:0 5px;font-size:13px">+</button>
+        </div>
+        <div id="sessionList" style="display:flex;flex-direction:column;gap:2px"></div>
+      </div>
+      <div class="side-footer">
+        <button class="nav-btn" id="navSettings">
+          <span class="nav-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 .99-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 .99 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51.99H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span>Settings</span>
+          </span>
+          <span class="kbd" id="settingsKbd">Ctrl+,</span>
+        </button>
+      </div>
+    </aside>
+
+    <div class="workspace">
+      <!-- Compare View -->
+      <section class="view" id="viewCompare">
+        <header class="header">
+          <div class="header-left">
+            <button class="ghost" id="toggleSidebar" title="Toggle sidebar">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
+            </button>
+            <span class="header-title">Compare</span>
+            <span class="kbd" id="modeTag"></span>
+          </div>
+          <div class="header-right">
+            <button class="ghost" id="exportCsv" disabled>CSV</button>
+            <button class="ghost" id="exportJson" disabled>JSON</button>
+            <button class="primary" id="run">Scan</button>
+          </div>
+        </header>
+
+        <div class="sources">
+          <div class="src-pane">
+            <span class="src-label">Source</span>
+            <input id="pathA" placeholder="ZIP archive or folder" />
+            <button class="ctrl" id="pickAZip">ZIP</button>
+            <button class="ctrl" id="pickADir">Folder</button>
+          </div>
+          <div class="src-pane">
+            <span class="src-label">Compare</span>
+            <input id="pathB" placeholder="ZIP archive or folder" />
+            <button class="ctrl" id="pickBZip">ZIP</button>
+            <button class="ctrl" id="pickBDir">Folder</button>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <input id="filter" placeholder="Filter path or CRC32..." />
+          <span class="sep"></span>
+          <button class="ctrl" id="selAllA" disabled>Select Source</button>
+          <button class="ctrl" id="selAllB" disabled>Select Compare</button>
+          <button class="ctrl" id="clearSel" disabled>Clear</button>
+          <button class="danger" id="deleteSel" disabled>Delete (0)</button>
+        </div>
+
+        <div id="err" class="errbar" hidden></div>
+
+        <div class="main">
+          <div class="empty" id="emptyState">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="4" width="12" height="12" rx="2"/><rect x="8" y="8" width="12" height="12" rx="2"/></svg>
+            <p>Choose a Source and Compare target (ZIP or folder) to find duplicate files by size and CRC32.</p>
+            <button class="primary" id="emptyPickBtn">Choose Source Folder</button>
+          </div>
+          <table id="table" hidden>
+            <thead>
+              <tr>
+                <th style="width:40%">Source</th>
+                <th style="width:40%">Compare</th>
+                <th style="width:10%">Size</th>
+                <th style="width:10%">CRC32</th>
+              </tr>
+            </thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Settings View -->
+      <section class="view" id="viewSettings" hidden>
+        <header class="header">
+          <div class="header-left">
+            <button class="ghost" id="backFromSettings">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+              <span>Back</span>
+            </button>
+            <span class="header-title">Settings</span>
+          </div>
+          <span class="kbd">Esc</span>
+        </header>
+        <div class="settings-body">
+          <div class="settings-rail">
+            <button class="nav-btn active" data-sec="appearance">Appearance</button>
+            <button class="nav-btn" data-sec="shortcuts">Shortcuts</button>
+            <button class="nav-btn" data-sec="about">About</button>
+          </div>
+          <div class="settings-content">
+            <div class="settings-inner" id="secAppearance">
+              <p class="set-sec-title">Appearance</p>
+              <div class="set-group">
+                <div class="set-row">
+                  <div>
+                    <div class="set-label">Theme</div>
+                    <div class="set-desc">Follow OS appearance or force light/dark mode.</div>
+                  </div>
+                  <div class="seg" id="themeSeg">
+                    <button data-theme="system">System</button>
+                    <button data-theme="light">Light</button>
+                    <button data-theme="dark">Dark</button>
+                  </div>
+                </div>
+                <div class="set-row">
+                  <div>
+                    <div class="set-label">Density</div>
+                    <div class="set-desc">Adjust row height and control spacing.</div>
+                  </div>
+                  <div class="seg" id="densitySeg">
+                    <button data-density="compact">Compact</button>
+                    <button data-density="comfortable">Comfortable</button>
+                  </div>
+                </div>
+                <div class="set-row">
+                  <div>
+                    <div class="set-label">Status bar</div>
+                    <div class="set-desc">Show file counts and duplicate totals at the bottom.</div>
+                  </div>
+                  <label class="toggle">
+                    <input type="checkbox" id="statusBarToggle" />
+                    <span>Show</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <div class="settings-inner" id="secShortcuts" hidden>
+              <p class="set-sec-title">Keyboard Shortcuts</p>
+              <div class="set-group">
+                <div class="set-row">
+                  <div class="set-label">Open Settings</div>
+                  <span class="kbd" id="scSettings">Ctrl+,</span>
+                </div>
+                <div class="set-row">
+                  <div class="set-label">Close Settings / Back</div>
+                  <span class="kbd">Esc</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="settings-inner" id="secAbout" hidden>
+              <p class="set-sec-title">About</p>
+              <div class="set-group">
+                <div class="set-row">
+                  <div>
+                    <div class="set-label">TwinCheck</div>
+                    <div class="set-desc">ZIP vs Folder, Folder vs Folder, and ZIP vs ZIP duplicate inspector.</div>
+                  </div>
+                  <span class="kbd">v0.1.0</span>
+                </div>
+                <div class="set-row">
+                  <div class="set-label">Hashing</div>
+                  <span class="kbd">Size + IEEE CRC32</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="statusbar" id="statusbar">
+        <span id="status">Idle</span>
+        <span id="statCounts"></span>
+        <span id="statDups"></span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const invoke = window.__TAURI__?.core?.invoke;
+    const $ = (id) => document.getElementById(id);
+    const isMac = /Mac/i.test(navigator.platform);
+    const modKey = isMac ? "⌘," : "Ctrl+,";
+    $("settingsKbd").textContent = modKey;
+    $("scSettings").textContent = modKey;
+
+    let nextSessionId = 1;
+    const sessions = [];
+    let activeId = null;
+
+    function newSession() {
+      const id = nextSessionId++;
+      const s = {
+        id,
+        name: `Compare ${id}`,
+        pathA: "",
+        pathB: "",
+        filter: "",
+        status: "Idle",
+        error: "",
+        scanning: false,
+        data: null,
+        dups: [],
+        selected: new Set(),
+        deleted: new Set()
+      };
+      sessions.push(s);
+      return s;
+    }
+
+    function baseName(p) {
+      if (!p) return "";
+      const parts = p.replace(/[\\/]+$/, "").split(/[\\/]/);
+      return parts[parts.length - 1] || p;
+    }
+
+    function sessionLabel(s) {
+      const a = baseName(s.pathA.trim());
+      const b = baseName(s.pathB.trim());
+      if (a && b) return `${a} vs ${b}`;
+      if (a) return a;
+      if (b) return b;
+      return s.name;
+    }
+
+    function cur() {
+      return sessions.find(s => s.id === activeId);
+    }
+
+    function renderSidebar() {
+      const list = $("sessionList");
+      list.innerHTML = "";
+      for (const s of sessions) {
+        const btn = document.createElement("button");
+        const isActive = s.id === activeId && $("viewSettings").hidden;
+        btn.className = "nav-btn" + (isActive ? " active" : "");
+        const badge = s.scanning ? "..." : (s.data ? String(s.data.duplicate_count) : "");
+        const label = sessionLabel(s);
+        btn.title = label;
+        btn.innerHTML = `<span class="nav-left" style="min-width:0;overflow:hidden"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="7" height="16" rx="1"/><rect x="14" y="4" width="7" height="16" rx="1"/></svg><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${label}</span></span><span class="kbd">${badge}</span>`;
+        btn.addEventListener("click", () => {
+          saveInputs();
+          activeId = s.id;
+          loadSession(s);
+          showView("compare");
+          renderSidebar();
+        });
+        list.appendChild(btn);
+      }
+    }
+
+    function saveInputs() {
+      const s = cur();
+      if (!s) return;
+      s.pathA = $("pathA").value;
+      s.pathB = $("pathB").value;
+      s.filter = $("filter").value;
+    }
+
+    function loadSession(s) {
+      $("pathA").value = s.pathA;
+      $("pathB").value = s.pathB;
+      $("filter").value = s.filter;
+      $("run").disabled = s.scanning;
+      $("status").textContent = s.status;
+      setError(s.error);
+      if (s.data) {
+        $("modeTag").textContent = `${s.data.a_type.toUpperCase()} vs ${s.data.b_type.toUpperCase()}`;
+        $("selAllA").disabled = s.data.a_type === "zip";
+        $("selAllB").disabled = s.data.b_type === "zip";
+        $("exportCsv").disabled = s.dups.length === 0;
+        $("exportJson").disabled = false;
+        $("emptyState").hidden = true;
+        $("table").hidden = false;
+        $("statCounts").textContent = `Source: ${s.data.a_files} files  Compare: ${s.data.b_files} files`;
+        $("statDups").textContent = `${s.data.duplicate_count} duplicates (${fmtBytes(s.data.duplicate_bytes)})`;
+      } else {
+        $("modeTag").textContent = "";
+        $("selAllA").disabled = true;
+        $("selAllB").disabled = true;
+        $("exportCsv").disabled = true;
+        $("exportJson").disabled = true;
+        $("emptyState").hidden = false;
+        $("table").hidden = true;
+        $("statCounts").textContent = "";
+        $("statDups").textContent = "";
+      }
+      updateDeleteBtn();
+      render();
+    }
+
+    let lastData = null;
+    let lastDups = [];
+    let selected = new Set();
+    let deletedPaths = new Set();
+
+    function syncRefs() {
+      const s = cur();
+      if (!s) return;
+      lastData = s.data;
+      lastDups = s.dups;
+      selected = s.selected;
+      deletedPaths = s.deleted;
+    }
+
+    /* -------- Settings persistence -------- */
+    const prefs = {
+      theme: localStorage.getItem("dc_theme") || "system",
+      density: localStorage.getItem("dc_density") || "compact",
+      statusBar: localStorage.getItem("dc_statusbar") !== "0"
+    };
+
+    function applyPrefs() {
+      const root = document.documentElement;
+      if (prefs.theme === "system") root.removeAttribute("data-theme");
+      else root.setAttribute("data-theme", prefs.theme);
+      root.setAttribute("data-density", prefs.density);
+      $("statusbar").hidden = !prefs.statusBar;
+      $("statusBarToggle").checked = prefs.statusBar;
+      for (const b of document.querySelectorAll("#themeSeg button")) {
+        b.classList.toggle("active", b.dataset.theme === prefs.theme);
+      }
+      for (const b of document.querySelectorAll("#densitySeg button")) {
+        b.classList.toggle("active", b.dataset.density === prefs.density);
+      }
+    }
+    applyPrefs();
+
+    for (const b of document.querySelectorAll("#themeSeg button")) {
+      b.addEventListener("click", () => {
+        prefs.theme = b.dataset.theme;
+        localStorage.setItem("dc_theme", prefs.theme);
+        applyPrefs();
+      });
+    }
+    for (const b of document.querySelectorAll("#densitySeg button")) {
+      b.addEventListener("click", () => {
+        prefs.density = b.dataset.density;
+        localStorage.setItem("dc_density", prefs.density);
+        applyPrefs();
+      });
+    }
+    $("statusBarToggle").addEventListener("change", (e) => {
+      prefs.statusBar = e.target.checked;
+      localStorage.setItem("dc_statusbar", prefs.statusBar ? "1" : "0");
+      applyPrefs();
+    });
+
+    /* -------- Navigation -------- */
+    function showView(name) {
+      const inSettings = name === "settings";
+      $("viewCompare").hidden = inSettings;
+      $("viewSettings").hidden = !inSettings;
+      $("navSettings").classList.toggle("active", inSettings);
+      renderSidebar();
+    }
+    $("newCompareBtn").addEventListener("click", () => {
+      saveInputs();
+      const s = newSession();
+      activeId = s.id;
+      syncRefs();
+      loadSession(s);
+      showView("compare");
+    });
+    $("navSettings").addEventListener("click", () => showView("settings"));
+    $("backFromSettings").addEventListener("click", () => showView("compare"));
+    $("toggleSidebar").addEventListener("click", () => $("sidebar").classList.toggle("collapsed"));
+
+    for (const b of document.querySelectorAll(".settings-rail .nav-btn")) {
+      b.addEventListener("click", () => {
+        for (const x of document.querySelectorAll(".settings-rail .nav-btn")) x.classList.remove("active");
+        b.classList.add("active");
+        $("secAppearance").hidden = b.dataset.sec !== "appearance";
+        $("secShortcuts").hidden = b.dataset.sec !== "shortcuts";
+        $("secAbout").hidden = b.dataset.sec !== "about";
+      });
+    }
+
+    let zoomPct = Number(localStorage.getItem("dc_zoom") || "100");
+    function applyZoom() {
+      zoomPct = Math.max(75, Math.min(160, zoomPct));
+      document.body.style.zoom = (zoomPct / 100).toString();
+      localStorage.setItem("dc_zoom", String(zoomPct));
+    }
+    applyZoom();
+
+    window.addEventListener("keydown", (e) => {
+      const mod = isMac ? e.metaKey : e.ctrlKey;
+      if (mod && e.key === ",") {
+        e.preventDefault();
+        showView($("viewSettings").hidden ? "settings" : "compare");
+      } else if (mod && (e.key === "=" || e.key === "+")) {
+        e.preventDefault();
+        zoomPct += 10;
+        applyZoom();
+      } else if (mod && e.key === "-") {
+        e.preventDefault();
+        zoomPct -= 10;
+        applyZoom();
+      } else if (mod && e.key === "0") {
+        e.preventDefault();
+        zoomPct = 100;
+        applyZoom();
+      } else if (e.key === "Escape" && !$("viewSettings").hidden) {
+        showView("compare");
+      }
+    });
+
+    $("pathA").addEventListener("input", () => { saveInputs(); renderSidebar(); });
+    $("pathB").addEventListener("input", () => { saveInputs(); renderSidebar(); });
+
+    /* -------- Helpers -------- */
+    function fmtBytes(b) {
+      if (b < 1024) return b + " B";
+      const u = ["KB", "MB", "GB", "TB"];
+      let i = -1;
+      do { b /= 1024; i++; } while (b >= 1024 && i < u.length - 1);
+      return b.toFixed(2) + " " + u[i];
+    }
+    function setError(msg) { $("err").hidden = !msg; $("err").textContent = msg || ""; }
+    function download(name, content, type) {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([content], { type }));
+      a.download = name;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
+    function csvCell(v) {
+      const s = String(v);
+      return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    }
+
+    function bindPicker(btnId, cmd, inputId) {
+      $(btnId).addEventListener("click", async () => {
+        if (!invoke) return setError("Tauri IPC unavailable.");
+        const p = await invoke(cmd);
+        if (p) {
+          $(inputId).value = p;
+          saveInputs();
+          renderSidebar();
+        }
+      });
+    }
+    bindPicker("pickAZip", "pick_zip", "pathA");
+    bindPicker("pickADir", "pick_folder", "pathA");
+    bindPicker("pickBZip", "pick_zip", "pathB");
+    bindPicker("pickBDir", "pick_folder", "pathB");
+    $("emptyPickBtn").addEventListener("click", async () => {
+      if (!invoke) return;
+      const p = await invoke("pick_folder");
+      if (p) $("pathA").value = p;
+    });
+
+    function updateDeleteBtn() {
+      const n = selected.size;
+      $("deleteSel").textContent = `Delete (${n})`;
+      $("deleteSel").disabled = n === 0;
+      $("clearSel").disabled = n === 0;
+    }
+
+    function filteredDups() {
+      const needle = $("filter").value.trim().toLowerCase();
+      return needle
+        ? lastDups.filter(d =>
+            d.a_path.toLowerCase().includes(needle) ||
+            d.b_path.toLowerCase().includes(needle) ||
+            d.crc32.toLowerCase().includes(needle))
+        : lastDups;
+    }
+
+    async function doDelete(paths) {
+      if (!paths.length) return;
+      if (!confirm(`Permanently delete ${paths.length} file(s)?\nThis cannot be undone.`)) return;
+      setError("");
+      try {
+        const res = await invoke("delete_files", { paths });
+        for (const p of res.deleted) { deletedPaths.add(p); selected.delete(p); }
+        $("status").textContent = `Deleted ${res.deleted.length} file(s)`;
+        if (res.failed.length) setError("Failed:\n" + res.failed.join("\n"));
+        updateDeleteBtn();
+        render();
+      } catch (e) { setError(String(e)); }
+    }
+
+    function makeSideCell(path, isZip, label) {
+      const td = document.createElement("td");
+      const wrap = document.createElement("div");
+      wrap.className = "side";
+      const left = document.createElement("div");
+      left.className = "side-left";
+
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      const isDeleted = deletedPaths.has(path);
+      cb.disabled = isZip || isDeleted;
+      cb.checked = selected.has(path);
+      cb.addEventListener("change", () => {
+        if (cb.checked) selected.add(path); else selected.delete(path);
+        updateDeleteBtn();
+      });
+
+      const span = document.createElement("span");
+      span.className = "path" + (isDeleted ? " deleted" : "");
+      span.textContent = path;
+      span.title = path;
+      left.appendChild(cb);
+      left.appendChild(span);
+      wrap.appendChild(left);
+
+      if (isZip) {
+        const b = document.createElement("span");
+        b.className = "badge";
+        b.textContent = "zip";
+        wrap.appendChild(b);
+      } else {
+        const btn = document.createElement("button");
+        btn.className = "danger sm row-act";
+        btn.textContent = isDeleted ? "Deleted" : `Delete ${label}`;
+        btn.disabled = isDeleted;
+        btn.addEventListener("click", () => doDelete([path]));
+        wrap.appendChild(btn);
+      }
+      td.appendChild(wrap);
+      return td;
+    }
+
+    function render() {
+      const aIsZip = lastData?.a_type === "zip";
+      const bIsZip = lastData?.b_type === "zip";
+      const body = $("rows");
+      body.innerHTML = "";
+      for (const d of filteredDups()) {
+        const tr = document.createElement("tr");
+        tr.appendChild(makeSideCell(d.a_path, aIsZip, "Source"));
+        tr.appendChild(makeSideCell(d.b_path, bIsZip, "Compare"));
+        const tdSz = document.createElement("td");
+        tdSz.className = "num";
+        tdSz.textContent = fmtBytes(d.size);
+        tr.appendChild(tdSz);
+        const tdCrc = document.createElement("td");
+        tdCrc.className = "num";
+        tdCrc.textContent = d.crc32;
+        tr.appendChild(tdCrc);
+        body.appendChild(tr);
+      }
+    }
+
+    $("filter").addEventListener("input", render);
+    $("selAllA").addEventListener("click", () => {
+      if (lastData?.a_type === "zip") return;
+      for (const d of filteredDups()) if (!deletedPaths.has(d.a_path)) selected.add(d.a_path);
+      updateDeleteBtn(); render();
+    });
+    $("selAllB").addEventListener("click", () => {
+      if (lastData?.b_type === "zip") return;
+      for (const d of filteredDups()) if (!deletedPaths.has(d.b_path)) selected.add(d.b_path);
+      updateDeleteBtn(); render();
+    });
+    $("clearSel").addEventListener("click", () => { selected.clear(); updateDeleteBtn(); render(); });
+    $("deleteSel").addEventListener("click", () => doDelete(Array.from(selected)));
+
+    $("exportCsv").addEventListener("click", () => {
+      if (!lastDups.length) return;
+      const lines = ["source,compare,size,crc32"];
+      for (const d of lastDups) lines.push([d.a_path, d.b_path, d.size, d.crc32].map(csvCell).join(","));
+      download("duplicates.csv", lines.join("\n"), "text/csv");
+    });
+    $("exportJson").addEventListener("click", () => {
+      if (!lastData) return;
+      download("duplicates.json", JSON.stringify(lastData, null, 2), "application/json");
+    });
+
+    $("run").addEventListener("click", async () => {
+      const s = cur();
+      if (!s) return;
+      saveInputs();
+      const pathA = s.pathA.trim();
+      const pathB = s.pathB.trim();
+      s.error = "";
+      setError("");
+      if (!pathA || !pathB) {
+        s.error = "Enter or pick both Source and Compare paths.";
+        return setError(s.error);
+      }
+      if (!invoke) return setError("Tauri IPC unavailable.");
+      s.scanning = true;
+      s.status = "Scanning...";
+      s.selected.clear();
+      s.deleted.clear();
+      if (activeId === s.id) {
+        $("run").disabled = true;
+        $("status").textContent = s.status;
+        syncRefs();
+        updateDeleteBtn();
+      }
+      renderSidebar();
+      try {
+        const raw = await invoke("scan_duplicates", { pathA, pathB });
+        const data = JSON.parse(raw);
+        s.data = data;
+        s.dups = data.duplicates || [];
+        s.status = "Done";
+      } catch (e) {
+        s.status = "Error";
+        s.error = String(e);
+      } finally {
+        s.scanning = false;
+        if (activeId === s.id) {
+          syncRefs();
+          loadSession(s);
+        }
+        renderSidebar();
+      }
+    });
+
+    /* Boot first compare session */
+    const first = newSession();
+    activeId = first.id;
+    syncRefs();
+    loadSession(first);
+    renderSidebar();
+  </script>
+</body>
+</html>

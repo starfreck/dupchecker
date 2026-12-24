@@ -1,0 +1,5 @@
+ui/node_modules/
+ui/src-tauri/target/
+ui/src-tauri/bin/
+c/dupcheck
+c/dupcheck.exe

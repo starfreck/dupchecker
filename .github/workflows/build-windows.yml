@@ -1,0 +1,117 @@
+name: Build Release
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Build dupcheck.exe (C)
+        run: |
+          cd c
+          cl /O2 dupcheck.c /Fe:dupcheck.exe
+          New-Item -ItemType Directory -Force -Path ..\ui\src-tauri\bin | Out-Null
+          Copy-Item dupcheck.exe ..\ui\src-tauri\bin\dupcheck.exe
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Build Tauri Windows app
+        working-directory: ui
+        run: |
+          npm install
+          npm run tauri build -- --bundles msi,nsis
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: twincheck-windows
+          path: |
+            c/dupcheck.exe
+            ui/src-tauri/target/release/bundle/msi/*.msi
+            ui/src-tauri/target/release/bundle/nsis/*.exe
+
+  build-linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev rpm
+
+      - name: Build dupcheck (C)
+        run: |
+          cd c
+          make
+          mkdir -p ../ui/src-tauri/bin
+          cp dupcheck ../ui/src-tauri/bin/dupcheck
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Build Tauri Linux bundles
+        working-directory: ui
+        run: |
+          npm install
+          npm run tauri build -- --bundles deb,appimage,rpm
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: twincheck-linux
+          path: |
+            c/dupcheck
+            ui/src-tauri/target/release/bundle/deb/*.deb
+            ui/src-tauri/target/release/bundle/appimage/*.AppImage
+            ui/src-tauri/target/release/bundle/rpm/*.rpm
+
+  release:
+    needs: [build-windows, build-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist-artifacts
+
+      - name: Compute release tag (YYYY.MM.DD-N)
+        id: tag
+        run: |
+          date=$(date -u +%Y.%m.%d)
+          max=$(git ls-remote --tags origin "refs/tags/${date}-*" | sed -n "s|.*refs/tags/${date}-\([0-9]*\)$|\1|p" | sort -n | tail -n1)
+          next=$(( ${max:-0} + 1 ))
+          tag="${date}-${next}"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "Release tag: ${tag}"
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.tag }}
+          name: TwinCheck ${{ steps.tag.outputs.tag }}
+          body: TwinCheck ${{ steps.tag.outputs.tag }} (Windows & Linux) from commit ${{ github.sha }}
+          prerelease: true
+          make_latest: "true"
+          files: |
+            dist-artifacts/twincheck-windows/**/*
+            dist-artifacts/twincheck-linux/**/*
