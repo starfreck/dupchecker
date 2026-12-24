@@ -5,88 +5,249 @@
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>DupCheck</title>
   <style>
-    :root { font-family: system-ui, -apple-system, Segoe UI, sans-serif; color: #111; background: #f4f6f8; }
-    body { margin: 0; padding: 20px; max-width: 1240px; }
-    h1 { font-size: 20px; margin: 0 0 4px; }
-    .sub { font-size: 12px; color: #5b6472; margin: 0 0 14px; }
-    .card { background: #fff; border: 1px solid #e2e5ea; border-radius: 10px; padding: 16px; margin-bottom: 14px; }
-    .src { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: end; margin-bottom: 10px; }
-    label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #444; }
-    input[type="text"], input:not([type]) { padding: 8px 10px; border: 1px solid #cfd4dc; border-radius: 6px; font-size: 13px; }
-    button { padding: 7px 11px; border: 1px solid #cfd4dc; border-radius: 6px; background: #fff; color: #1f2937; font-size: 12px; font-weight: 500; cursor: pointer; }
-    button:hover:not(:disabled) { background: #f3f4f6; }
-    button.primary { border: 0; background: #1d4ed8; color: #fff; font-weight: 600; padding: 9px 18px; font-size: 13px; }
-    button.primary:hover:not(:disabled) { background: #1e40af; }
-    button.danger { border: 0; background: #dc2626; color: #fff; font-weight: 600; }
-    button.danger:hover:not(:disabled) { background: #b91c1c; }
-    button.sm { padding: 3px 7px; font-size: 11px; margin-left: 6px; }
-    button:disabled { opacity: 0.45; cursor: not-allowed; }
-    .actions { display: flex; gap: 10px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
-    .status { font-size: 13px; color: #4b5563; }
-    .err { color: #b91c1c; font-size: 13px; margin-top: 8px; white-space: pre-wrap; }
-    .stats { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; color: #1f2937; margin-bottom: 10px; font-weight: 500; }
-    .toolbar { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; align-items: center; }
-    .toolbar input { flex: 1; min-width: 220px; }
-    table { width: 100%; border-collapse: collapse; font-size: 12px; }
-    th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid #eef0f3; vertical-align: top; word-break: break-all; }
-    th { background: #f8f9fb; font-weight: 600; position: sticky; top: 0; z-index: 1; }
-    .side { display: flex; align-items: flex-start; gap: 6px; justify-content: space-between; }
-    .side-left { display: flex; align-items: flex-start; gap: 6px; }
-    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-    .badge { font-size: 10px; padding: 1px 5px; border-radius: 4px; background: #e5e7eb; color: #374151; margin-left: 4px; }
-    .wrap { max-height: 480px; overflow: auto; }
-    .deleted { text-decoration: line-through; color: #9ca3af; }
+    :root {
+      color-scheme: light dark;
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --surface-2: #f0f2f5;
+      --hover: #e9edf2;
+      --border: #dcdfe5;
+      --text: #1c2026;
+      --muted: #646d7a;
+      --accent: #2f6feb;
+      --accent-hover: #255bc4;
+      --danger: #d1242f;
+      --danger-soft: rgba(209, 36, 47, 0.10);
+      --danger-border: rgba(209, 36, 47, 0.28);
+      --badge-bg: #eaedf2;
+      --badge-fg: #4b5563;
+      --row-alt: #fafbfc;
+      --mono: ui-monospace, "Cascadia Code", "JetBrains Mono", SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", system-ui, sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #16181d;
+        --surface: #1b1e24;
+        --surface-2: #20242c;
+        --hover: #262b35;
+        --border: #2a2f3a;
+        --text: #d8dee9;
+        --muted: #7f8899;
+        --accent: #528bff;
+        --accent-hover: #6b9cff;
+        --danger: #e06c75;
+        --danger-soft: rgba(224, 108, 117, 0.12);
+        --danger-border: rgba(224, 108, 117, 0.30);
+        --badge-bg: #262b35;
+        --badge-fg: #9aa4b5;
+        --row-alt: #181b21;
+      }
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 12.5px; }
+    body { display: flex; flex-direction: column; overflow: hidden; }
+
+    /* Top app bar */
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      height: 38px; padding: 0 12px;
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 12.5px; letter-spacing: 0.01em; }
+    .dot { width: 8px; height: 8px; border-radius: 2px; background: var(--accent); }
+    .brand-sub { color: var(--muted); font-weight: 400; font-size: 11.5px; }
+
+    /* Source selector strip */
+    .sources {
+      display: grid; grid-template-columns: 1fr 1fr auto; gap: 0;
+      background: var(--surface-2); border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .src-pane {
+      display: flex; align-items: center; gap: 6px; padding: 7px 10px;
+      border-right: 1px solid var(--border); min-width: 0;
+    }
+    .src-label {
+      font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+      color: var(--muted); padding: 2px 5px; border: 1px solid var(--border);
+      border-radius: 3px; background: var(--surface); flex-shrink: 0;
+    }
+    .src-pane input {
+      flex: 1; min-width: 0; height: 26px; padding: 0 8px;
+      border: 1px solid var(--border); border-radius: 4px;
+      background: var(--surface); color: var(--text);
+      font-family: var(--mono); font-size: 11.5px; outline: none;
+    }
+    .src-pane input:focus { border-color: var(--accent); }
+    .scan-wrap { display: flex; align-items: center; padding: 7px 10px; }
+
+    /* Buttons */
+    button {
+      height: 26px; padding: 0 9px; border-radius: 4px;
+      border: 1px solid var(--border); background: var(--surface); color: var(--text);
+      font-family: var(--sans); font-size: 11.5px; font-weight: 500;
+      cursor: pointer; white-space: nowrap; flex-shrink: 0;
+    }
+    button:hover:not(:disabled) { background: var(--hover); }
+    button:disabled { opacity: 0.42; cursor: not-allowed; }
+    button.primary {
+      background: var(--accent); border-color: var(--accent); color: #fff;
+      font-weight: 600; padding: 0 14px;
+    }
+    button.primary:hover:not(:disabled) { background: var(--accent-hover); }
+    button.danger {
+      color: var(--danger); border-color: var(--danger-border); background: var(--danger-soft);
+      font-weight: 500;
+    }
+    button.danger:hover:not(:disabled) { border-color: var(--danger); }
+    button.sm { height: 20px; padding: 0 6px; font-size: 10.5px; }
+
+    /* Action toolbar */
+    .toolbar {
+      display: flex; align-items: center; gap: 6px; padding: 6px 10px;
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      flex-shrink: 0; flex-wrap: wrap;
+    }
+    .toolbar input {
+      flex: 1; min-width: 180px; height: 26px; padding: 0 8px;
+      border: 1px solid var(--border); border-radius: 4px;
+      background: var(--bg); color: var(--text);
+      font-family: var(--mono); font-size: 11.5px; outline: none;
+    }
+    .toolbar input:focus { border-color: var(--accent); }
+    .sep { width: 1px; height: 16px; background: var(--border); margin: 0 2px; }
+
+    /* Error bar */
+    .errbar {
+      padding: 6px 12px; font-size: 11.5px; font-family: var(--mono);
+      color: var(--danger); background: var(--danger-soft);
+      border-bottom: 1px solid var(--danger-border);
+      white-space: pre-wrap; flex-shrink: 0;
+    }
+
+    /* Main split table area */
+    .main { flex: 1; overflow: auto; background: var(--bg); }
+    .empty {
+      height: 100%; display: flex; align-items: center; justify-content: center;
+      flex-direction: column; gap: 6px; color: var(--muted); font-size: 12.5px;
+    }
+    .empty code { font-family: var(--mono); font-size: 11px; color: var(--text); background: var(--surface-2); padding: 2px 6px; border-radius: 3px; border: 1px solid var(--border); }
+
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 11.5px; }
+    thead th {
+      position: sticky; top: 0; z-index: 2;
+      height: 28px; padding: 0 10px; text-align: left;
+      background: var(--surface-2); border-bottom: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+      color: var(--muted); font-size: 11px; font-weight: 600;
+      text-transform: uppercase; letter-spacing: 0.04em;
+    }
+    thead th:last-child { border-right: 0; }
+    tbody tr { background: var(--bg); }
+    tbody tr:nth-child(even) { background: var(--row-alt); }
+    tbody tr:hover { background: var(--hover); }
+    td {
+      padding: 5px 10px; border-bottom: 1px solid var(--border);
+      border-right: 1px solid var(--border); vertical-align: middle;
+      overflow: hidden;
+    }
+    td:last-child { border-right: 0; }
+    .side { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+    .side-left { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; }
+    .side-left input[type="checkbox"] { margin: 0; accent-color: var(--accent); cursor: pointer; flex-shrink: 0; }
+    .path {
+      font-family: var(--mono); font-size: 11.2px; color: var(--text);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .path.deleted { text-decoration: line-through; color: var(--muted); }
+    .badge {
+      font-family: var(--mono); font-size: 10px; padding: 1px 5px;
+      border-radius: 3px; background: var(--badge-bg); color: var(--badge-fg);
+      border: 1px solid var(--border); flex-shrink: 0;
+    }
+    .num { font-family: var(--mono); font-size: 11px; color: var(--muted); white-space: nowrap; }
+
+    /* Bottom status bar */
+    .statusbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      height: 24px; padding: 0 12px;
+      background: var(--surface); border-top: 1px solid var(--border);
+      color: var(--muted); font-family: var(--mono); font-size: 10.8px;
+      flex-shrink: 0;
+    }
+    .statusbar-left, .statusbar-right { display: flex; align-items: center; gap: 14px; }
   </style>
 </head>
 <body>
-  <h1>DupCheck</h1>
-  <p class="sub">Compare ZIP vs Folder, Folder vs Folder, or ZIP vs ZIP using size + CRC32 (no extraction needed).</p>
-
-  <div class="card">
-    <div class="src">
-      <label>Source A (ZIP or folder)
-        <input id="pathA" placeholder="F:\Nidhi's iPhone Photos.zip" />
-      </label>
-      <button id="pickAZip">Pick ZIP</button>
-      <button id="pickADir">Pick Folder</button>
+  <div class="topbar">
+    <div class="brand">
+      <span class="dot"></span>
+      <span>DupCheck</span>
+      <span class="brand-sub">ZIP &amp; Folder Duplicate Inspector</span>
     </div>
-    <div class="src">
-      <label>Source B (ZIP or folder)
-        <input id="pathB" placeholder="F:\iPhone Photos" />
-      </label>
-      <button id="pickBZip">Pick ZIP</button>
-      <button id="pickBDir">Pick Folder</button>
-    </div>
-    <div class="actions">
-      <button id="run" class="primary">Scan</button>
-      <span id="status" class="status"></span>
-    </div>
-    <div id="err" class="err"></div>
+    <span class="brand-sub" id="modeTag">Ready</span>
   </div>
 
-  <div class="card" id="results" hidden>
-    <div class="stats" id="stats"></div>
-    <div class="toolbar">
-      <input id="filter" placeholder="Filter by filename or CRC32..." />
-      <button id="selAllA">Select all A</button>
-      <button id="selAllB">Select all B</button>
-      <button id="clearSel">Clear</button>
-      <button id="deleteSel" class="danger" disabled>Delete selected (0)</button>
-      <button id="exportCsv">Export CSV</button>
-      <button id="exportJson">Export JSON</button>
+  <div class="sources">
+    <div class="src-pane">
+      <span class="src-label">A</span>
+      <input id="pathA" placeholder="Source A (ZIP or folder)" />
+      <button id="pickAZip" title="Pick ZIP archive">ZIP</button>
+      <button id="pickADir" title="Pick folder">Folder</button>
     </div>
-    <div class="wrap">
-      <table>
-        <thead>
-          <tr>
-            <th style="width:38%">Source A (side by side)</th>
-            <th style="width:38%">Source B (side by side)</th>
-            <th>Size</th>
-            <th>CRC32</th>
-          </tr>
-        </thead>
-        <tbody id="rows"></tbody>
-      </table>
+    <div class="src-pane">
+      <span class="src-label">B</span>
+      <input id="pathB" placeholder="Source B (ZIP or folder)" />
+      <button id="pickBZip" title="Pick ZIP archive">ZIP</button>
+      <button id="pickBDir" title="Pick folder">Folder</button>
+    </div>
+    <div class="scan-wrap">
+      <button id="run" class="primary">Scan</button>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <input id="filter" placeholder="Filter path or CRC32..." />
+    <span class="sep"></span>
+    <button id="selAllA" disabled>Select A</button>
+    <button id="selAllB" disabled>Select B</button>
+    <button id="clearSel" disabled>Clear</button>
+    <button id="deleteSel" class="danger" disabled>Delete (0)</button>
+    <span class="sep"></span>
+    <button id="exportCsv" disabled>CSV</button>
+    <button id="exportJson" disabled>JSON</button>
+  </div>
+
+  <div id="err" class="errbar" hidden></div>
+
+  <div class="main" id="main">
+    <div class="empty" id="emptyState">
+      <div>Select Source A and Source B, then press <code>Scan</code>.</div>
+      <div>Supports ZIP vs Folder, Folder vs Folder, and ZIP vs ZIP via size + CRC32.</div>
+    </div>
+    <table id="table" hidden>
+      <thead>
+        <tr>
+          <th style="width:40%">Source A</th>
+          <th style="width:40%">Source B</th>
+          <th style="width:10%">Size</th>
+          <th style="width:10%">CRC32</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+
+  <div class="statusbar">
+    <div class="statusbar-left">
+      <span id="status">Idle</span>
+      <span id="statCounts"></span>
+    </div>
+    <div class="statusbar-right">
+      <span id="statDups"></span>
     </div>
   </div>
 
@@ -104,6 +265,11 @@
       let i = -1;
       do { b /= 1024; i++; } while (b >= 1024 && i < u.length - 1);
       return b.toFixed(2) + " " + u[i];
+    }
+
+    function setError(msg) {
+      $("err").hidden = !msg;
+      $("err").textContent = msg || "";
     }
 
     function download(name, content, type) {
@@ -133,8 +299,9 @@
 
     function updateDeleteBtn() {
       const n = selected.size;
-      $("deleteSel").textContent = `Delete selected (${n})`;
+      $("deleteSel").textContent = `Delete (${n})`;
       $("deleteSel").disabled = n === 0;
+      $("clearSel").disabled = n === 0;
     }
 
     function filteredDups() {
@@ -150,21 +317,19 @@
     async function doDelete(paths) {
       if (!paths.length) return;
       if (!confirm(`Permanently delete ${paths.length} file(s)?\nThis cannot be undone.`)) return;
-      $("err").textContent = "";
+      setError("");
       try {
         const res = await invoke("delete_files", { paths });
         for (const p of res.deleted) {
           deletedPaths.add(p);
           selected.delete(p);
         }
-        $("status").textContent = `Deleted ${res.deleted.length} file(s).`;
-        if (res.failed.length) {
-          $("err").textContent = "Failed:\n" + res.failed.join("\n");
-        }
+        $("status").textContent = `Deleted ${res.deleted.length} file(s)`;
+        if (res.failed.length) setError("Failed:\n" + res.failed.join("\n"));
         updateDeleteBtn();
         render();
       } catch (e) {
-        $("err").textContent = String(e);
+        setError(String(e));
       }
     }
 
@@ -188,8 +353,9 @@
       });
 
       const span = document.createElement("span");
-      span.className = "mono" + (isDeleted ? " deleted" : "");
+      span.className = "path" + (isDeleted ? " deleted" : "");
       span.textContent = path;
+      span.title = path;
 
       left.appendChild(cb);
       left.appendChild(span);
@@ -203,7 +369,7 @@
       } else {
         const btn = document.createElement("button");
         btn.className = "sm danger";
-        btn.textContent = isDeleted ? "Deleted" : `Delete ${label}`;
+        btn.textContent = isDeleted ? "Deleted" : `Del ${label}`;
         btn.disabled = isDeleted;
         btn.addEventListener("click", () => doDelete([path]));
         wrap.appendChild(btn);
@@ -224,11 +390,12 @@
         tr.appendChild(makeSideCell(d.b_path, bIsZip, "B"));
 
         const tdSz = document.createElement("td");
+        tdSz.className = "num";
         tdSz.textContent = fmtBytes(d.size);
         tr.appendChild(tdSz);
 
         const tdCrc = document.createElement("td");
-        tdCrc.className = "mono";
+        tdCrc.className = "num";
         tdCrc.textContent = d.crc32;
         tr.appendChild(tdCrc);
 
@@ -274,13 +441,13 @@
     $("run").addEventListener("click", async () => {
       const pathA = $("pathA").value.trim();
       const pathB = $("pathB").value.trim();
-      $("err").textContent = "";
+      setError("");
       if (!pathA || !pathB) {
-        $("err").textContent = "Enter or pick both Source A and Source B.";
+        setError("Enter or pick both Source A and Source B.");
         return;
       }
       if (!invoke) {
-        $("err").textContent = "Tauri API not found. Run inside Tauri app.";
+        setError("Tauri API not found. Run inside Tauri app.");
         return;
       }
       $("run").disabled = true;
@@ -293,16 +460,20 @@
         const data = JSON.parse(raw);
         lastData = data;
         lastDups = data.duplicates || [];
+        $("modeTag").textContent = `${data.a_type.toUpperCase()} vs ${data.b_type.toUpperCase()}`;
         $("selAllA").disabled = data.a_type === "zip";
         $("selAllB").disabled = data.b_type === "zip";
-        $("stats").textContent =
-          `A (${data.a_type}): ${data.a_files} files  |  B (${data.b_type}): ${data.b_files} files  |  Duplicates: ${data.duplicate_count} (${fmtBytes(data.duplicate_bytes)})`;
-        $("results").hidden = false;
-        $("status").textContent = "Done.";
+        $("exportCsv").disabled = lastDups.length === 0;
+        $("exportJson").disabled = false;
+        $("emptyState").hidden = true;
+        $("table").hidden = false;
+        $("statCounts").textContent = `A: ${data.a_files} files  B: ${data.b_files} files`;
+        $("statDups").textContent = `${data.duplicate_count} duplicates (${fmtBytes(data.duplicate_bytes)})`;
+        $("status").textContent = "Done";
         render();
       } catch (e) {
-        $("status").textContent = "";
-        $("err").textContent = String(e);
+        $("status").textContent = "Error";
+        setError(String(e));
       } finally {
         $("run").disabled = false;
       }
