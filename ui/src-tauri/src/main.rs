@@ -21,28 +21,34 @@ fn dupcheck_bin() -> PathBuf {
 }
 
 #[tauri::command]
-async fn pick_zip() -> Option<String> {
-    tauri::async_runtime::spawn_blocking(|| {
-        rfd::FileDialog::new()
+async fn pick_zip(app: tauri::AppHandle) -> Option<String> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let _ = app.run_on_main_thread(move || {
+        let res = rfd::FileDialog::new()
             .add_filter("ZIP archives", &["zip"])
             .pick_file()
-            .map(|p| p.display().to_string())
-    })
-    .await
-    .ok()
-    .flatten()
+            .map(|p| p.display().to_string());
+        let _ = tx.send(res);
+    });
+    tauri::async_runtime::spawn_blocking(move || rx.recv().ok().flatten())
+        .await
+        .ok()
+        .flatten()
 }
 
 #[tauri::command]
-async fn pick_folder() -> Option<String> {
-    tauri::async_runtime::spawn_blocking(|| {
-        rfd::FileDialog::new()
+async fn pick_folder(app: tauri::AppHandle) -> Option<String> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let _ = app.run_on_main_thread(move || {
+        let res = rfd::FileDialog::new()
             .pick_folder()
-            .map(|p| p.display().to_string())
-    })
-    .await
-    .ok()
-    .flatten()
+            .map(|p| p.display().to_string());
+        let _ = tx.send(res);
+    });
+    tauri::async_runtime::spawn_blocking(move || rx.recv().ok().flatten())
+        .await
+        .ok()
+        .flatten()
 }
 
 #[tauri::command]

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <rect width="128" height="128" rx="26" fill="#1b1e24"/>
+  <rect x="2" y="2" width="124" height="124" rx="24" fill="none" stroke="#2f3644" stroke-width="4"/>
+  <!-- Back overlapping file card -->
+  <rect x="44" y="26" width="54" height="62" rx="10" fill="#2a3140" stroke="#528bff" stroke-width="4.5"/>
+  <!-- Front overlapping file card -->
+  <rect x="30" y="40" width="54" height="62" rx="10" fill="#1b1e24" stroke="#d8dee9" stroke-width="4.5"/>
+  <!-- Checkmark inside front card -->
+  <path d="M44 71 L53 80 L71 61" fill="none" stroke="#528bff" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
