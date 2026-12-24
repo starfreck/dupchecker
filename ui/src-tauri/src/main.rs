@@ -64,9 +64,37 @@ async fn scan_duplicates(path_a: String, path_b: String) -> Result<String, Strin
     Ok(String::from_utf8_lossy(&out.stdout).to_string())
 }
 
+#[derive(serde::Serialize)]
+struct DeleteResult {
+    deleted: Vec<String>,
+    failed: Vec<String>,
+}
+
+#[tauri::command]
+async fn delete_files(paths: Vec<String>) -> Result<DeleteResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut deleted = Vec::new();
+        let mut failed = Vec::new();
+        for p in paths {
+            let path = std::path::Path::new(&p);
+            if !path.is_file() {
+                failed.push(format!("{}: not a file", p));
+                continue;
+            }
+            match std::fs::remove_file(path) {
+                Ok(()) => deleted.push(p),
+                Err(e) => failed.push(format!("{}: {}", p, e)),
+            }
+        }
+        Ok(DeleteResult { deleted, failed })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![pick_zip, pick_folder, scan_duplicates])
+        .invoke_handler(tauri::generate_handler![pick_zip, pick_folder, scan_duplicates, delete_files])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
