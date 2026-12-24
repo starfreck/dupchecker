@@ -61,9 +61,14 @@ async fn pick_folder(app: tauri::AppHandle) -> Option<String> {
 async fn scan_duplicates(path_a: String, path_b: String) -> Result<String, String> {
     let bin = dupcheck_bin();
     let out = tauri::async_runtime::spawn_blocking(move || {
-        Command::new(&bin)
-            .args(["--a", &path_a, "--b", &path_b, "--json"])
-            .output()
+        let mut cmd = Command::new(&bin);
+        cmd.args(["--a", &path_a, "--b", &path_b, "--json"]);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+        }
+        cmd.output()
             .map_err(|e| format!("Failed to run {}: {}", bin.display(), e))
     })
     .await
