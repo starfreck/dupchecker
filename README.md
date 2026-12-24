@@ -16,7 +16,7 @@ Fast desktop duplicate file checker written in C with a Tauri v2 UI. Compare **Z
 
 ## Download (Windows)
 
-Grab the latest `.msi` or `.exe` installer (or standalone `dupcheck.exe`) from the [Releases](https://github.com/starfreck/dupchecker/releases) page. Releases are versioned as `YYYY.MM.DD-N`.
+Grab the latest `.msi` or `.exe` installer (or standalone `dupcheck.exe`) from the [Releases](https://github.com/starfreck/twincheck/releases) page. Releases are versioned as `YYYY.MM.DD-N`.
 
 ## CLI Usage
 
