@@ -107,6 +107,18 @@
     .nav-left { display: flex; align-items: center; gap: 8px; }
     .nav-btn svg { width: 15px; height: 15px; color: var(--muted); flex-shrink: 0; }
     .nav-btn.active svg { color: var(--text); }
+    .nav-btn .close-sess { opacity: 0; font-size: 13px; color: var(--muted); padding: 0 3px; border-radius: 3px; line-height: 1; }
+    .nav-btn:hover .close-sess { opacity: 1; }
+    .nav-btn .close-sess:hover { background: var(--danger-soft); color: var(--danger); }
+    .spin {
+      width: 10px; height: 10px; border-radius: 50%;
+      border: 1.5px solid var(--border); border-top-color: var(--accent);
+      display: inline-block; animation: spin 0.7s linear infinite; vertical-align: middle; margin-right: 5px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    thead th.sortable { cursor: pointer; user-select: none; }
+    thead th.sortable:hover { color: var(--text); }
+    .cta-row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
     .kbd { font-family: var(--mono); font-size: 11px; color: var(--muted); }
     .side-footer { padding: 8px; border-top: 1px solid var(--border); }
 
@@ -308,6 +320,7 @@
             <span class="kbd" id="modeTag"></span>
           </div>
           <div class="header-right">
+            <button class="ghost" id="swapBtn" title="Swap Source and Compare">Swap</button>
             <button class="ghost" id="exportCsv" disabled>CSV</button>
             <button class="ghost" id="exportJson" disabled>JSON</button>
             <button class="primary" id="run">Scan</button>
@@ -343,16 +356,19 @@
         <div class="main">
           <div class="empty" id="emptyState">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="4" width="12" height="12" rx="2"/><rect x="8" y="8" width="12" height="12" rx="2"/></svg>
-            <p>Choose a Source and Compare target (ZIP or folder) to find duplicate files by size and CRC32.</p>
-            <button class="primary" id="emptyPickBtn">Choose Source Folder</button>
+            <p id="emptyDesc">Choose a Source and Compare target (ZIP or folder) to find duplicate files by size and CRC32.</p>
+            <div class="cta-row">
+              <button class="primary" id="emptyPickBtn">Choose Source Folder</button>
+              <button class="ctrl" id="emptyPickZipBtn">Choose Source ZIP</button>
+            </div>
           </div>
           <table id="table" hidden>
             <thead>
               <tr>
-                <th style="width:40%">Source</th>
-                <th style="width:40%">Compare</th>
-                <th style="width:10%">Size</th>
-                <th style="width:10%">CRC32</th>
+                <th class="sortable" data-sort="a_path" style="width:40%">Source</th>
+                <th class="sortable" data-sort="b_path" style="width:40%">Compare</th>
+                <th class="sortable" data-sort="size" style="width:10%">Size</th>
+                <th class="sortable" data-sort="crc32" style="width:10%">CRC32</th>
               </tr>
             </thead>
             <tbody id="rows"></tbody>
@@ -516,13 +532,34 @@
         const btn = document.createElement("button");
         const isActive = s.id === activeId && $("viewSettings").hidden;
         btn.className = "nav-btn" + (isActive ? " active" : "");
-        const badge = s.scanning ? "..." : (s.data ? String(s.data.duplicate_count) : "");
+        const badge = s.scanning
+          ? `<span class="spin"></span>`
+          : (s.data ? `<span class="kbd">${s.data.duplicate_count}</span>` : "");
+        const closeHtml = sessions.length > 1
+          ? `<span class="close-sess" data-close="${s.id}" title="Close">×</span>`
+          : "";
         const label = sessionLabel(s);
         btn.title = label;
-        btn.innerHTML = `<span class="nav-left" style="min-width:0;overflow:hidden"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="7" height="16" rx="1"/><rect x="14" y="4" width="7" height="16" rx="1"/></svg><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${label}</span></span><span class="kbd">${badge}</span>`;
-        btn.addEventListener("click", () => {
+        btn.innerHTML = `<span class="nav-left" style="min-width:0;overflow:hidden"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="7" height="16" rx="1"/><rect x="14" y="4" width="7" height="16" rx="1"/></svg><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${label}</span></span><span style="display:flex;align-items:center;gap:4px">${badge}${closeHtml}</span>`;
+        btn.addEventListener("click", (e) => {
+          const cid = e.target?.dataset?.close;
+          if (cid) {
+            e.stopPropagation();
+            const idx = sessions.findIndex(x => x.id === Number(cid));
+            if (idx >= 0 && sessions.length > 1) {
+              sessions.splice(idx, 1);
+              if (activeId === Number(cid)) {
+                activeId = sessions[Math.max(0, idx - 1)].id;
+                syncRefs();
+                loadSession(cur());
+              }
+              renderSidebar();
+            }
+            return;
+          }
           saveInputs();
           activeId = s.id;
+          syncRefs();
           loadSession(s);
           showView("compare");
           renderSidebar();
@@ -662,11 +699,21 @@
     let zoomPct = Number(localStorage.getItem("dc_zoom") || "100");
     function updateEmptyCta() {
       const btn = $("emptyPickBtn");
+      const zipBtn = $("emptyPickZipBtn");
       const hasA = !!$("pathA").value.trim();
       const hasB = !!$("pathB").value.trim();
-      if (!hasA) btn.textContent = "Choose Source Folder";
-      else if (!hasB) btn.textContent = "Choose Compare Folder";
-      else btn.textContent = "Scan Now";
+      if (!hasA) {
+        btn.textContent = "Choose Source Folder";
+        zipBtn.textContent = "Choose Source ZIP";
+        zipBtn.hidden = false;
+      } else if (!hasB) {
+        btn.textContent = "Choose Compare Folder";
+        zipBtn.textContent = "Choose Compare ZIP";
+        zipBtn.hidden = false;
+      } else {
+        btn.textContent = "Scan Now";
+        zipBtn.hidden = true;
+      }
     }
 
     function applyZoom() {
@@ -738,6 +785,14 @@
     bindPicker("pickADir", "pick_folder", "pathA");
     bindPicker("pickBZip", "pick_zip", "pathB");
     bindPicker("pickBDir", "pick_folder", "pathB");
+    $("swapBtn").addEventListener("click", () => {
+      const tmp = $("pathA").value;
+      $("pathA").value = $("pathB").value;
+      $("pathB").value = tmp;
+      saveInputs();
+      renderSidebar();
+      updateEmptyCta();
+    });
     $("emptyPickBtn").addEventListener("click", async () => {
       if (!invoke) return;
       const hasA = !!$("pathA").value.trim();
@@ -756,6 +811,15 @@
       renderSidebar();
       updateEmptyCta();
     });
+    $("emptyPickZipBtn").addEventListener("click", async () => {
+      if (!invoke) return;
+      const target = !$("pathA").value.trim() ? "pathA" : "pathB";
+      const p = await invoke("pick_zip");
+      if (p) $(target).value = p;
+      saveInputs();
+      renderSidebar();
+      updateEmptyCta();
+    });
 
     function updateDeleteBtn() {
       const n = selected.size;
@@ -764,14 +828,32 @@
       $("clearSel").disabled = n === 0;
     }
 
+    let sortKey = "size";
+    let sortDir = -1;
+
     function filteredDups() {
       const needle = $("filter").value.trim().toLowerCase();
-      return needle
+      const rows = needle
         ? lastDups.filter(d =>
             d.a_path.toLowerCase().includes(needle) ||
             d.b_path.toLowerCase().includes(needle) ||
             d.crc32.toLowerCase().includes(needle))
-        : lastDups;
+        : lastDups.slice();
+      rows.sort((x, y) => {
+        const av = x[sortKey], bv = y[sortKey];
+        if (typeof av === "number" && typeof bv === "number") return (av - bv) * sortDir;
+        return String(av).localeCompare(String(bv)) * sortDir;
+      });
+      return rows;
+    }
+
+    for (const th of document.querySelectorAll("thead th.sortable")) {
+      th.addEventListener("click", () => {
+        const k = th.dataset.sort;
+        if (sortKey === k) sortDir *= -1;
+        else { sortKey = k; sortDir = k === "size" ? -1 : 1; }
+        render();
+      });
     }
 
     async function doDelete(paths) {
