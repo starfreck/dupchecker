@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>DupCheck</title>
+  <style>
+    :root { font-family: system-ui, -apple-system, Segoe UI, sans-serif; color: #111; background: #f6f7f9; }
+    body { margin: 0; padding: 20px; max-width: 1100px; }
+    h1 { font-size: 20px; margin: 0 0 14px; }
+    .card { background: #fff; border: 1px solid #e2e5ea; border-radius: 10px; padding: 16px; margin-bottom: 14px; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
+    label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #444; flex: 1; min-width: 260px; }
+    input { padding: 8px 10px; border: 1px solid #cfd4dc; border-radius: 6px; font-size: 13px; }
+    button { padding: 9px 16px; border: 0; border-radius: 6px; background: #1d4ed8; color: #fff; font-weight: 600; cursor: pointer; }
+    button:disabled { opacity: 0.6; cursor: wait; }
+    .stats { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; color: #333; margin-bottom: 10px; }
+    .err { color: #b91c1c; font-size: 13px; margin-top: 8px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid #eef0f3; word-break: break-all; }
+    th { background: #f8f9fb; font-weight: 600; position: sticky; top: 0; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .wrap { max-height: 440px; overflow: auto; }
+  </style>
+</head>
+<body>
+  <h1>DupCheck — ZIP vs Folder</h1>
+  <div class="card">
+    <div class="row">
+      <label>ZIP file path
+        <input id="zip" placeholder="F:\Nidhi's iPhone Photos.zip" />
+      </label>
+      <label>Folder path
+        <input id="dir" placeholder="F:\iPhone Photos" />
+      </label>
+      <button id="run">Scan</button>
+    </div>
+    <div id="err" class="err"></div>
+  </div>
+
+  <div class="card" id="results" hidden>
+    <div class="stats" id="stats"></div>
+    <div class="row" style="margin-bottom:10px">
+      <input id="filter" placeholder="Filter by filename or CRC32..." style="flex:1" />
+    </div>
+    <div class="wrap">
+      <table>
+        <thead>
+          <tr><th>Folder Path</th><th>ZIP Entry</th><th>Size</th><th>CRC32</th></tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const invoke = window.__TAURI__?.core?.invoke;
+    const $ = (id) => document.getElementById(id);
+    let lastDups = [];
+
+    function fmtBytes(b) {
+      if (b < 1024) return b + " B";
+      const u = ["KB", "MB", "GB", "TB"];
+      let i = -1;
+      do { b /= 1024; i++; } while (b >= 1024 && i < u.length - 1);
+      return b.toFixed(2) + " " + u[i];
+    }
+
+    function render(q = "") {
+      const needle = q.trim().toLowerCase();
+      const shown = needle
+        ? lastDups.filter(d =>
+            d.folder_path.toLowerCase().includes(needle) ||
+            d.zip_entry.toLowerCase().includes(needle) ||
+            d.crc32.toLowerCase().includes(needle))
+        : lastDups;
+      const body = $("rows");
+      body.innerHTML = "";
+      for (const d of shown) {
+        const tr = document.createElement("tr");
+        for (const [val, cls] of [
+          [d.folder_path, "mono"],
+          [d.zip_entry, "mono"],
+          [fmtBytes(d.size), ""],
+          [d.crc32, "mono"]
+        ]) {
+          const td = document.createElement("td");
+          if (cls) td.className = cls;
+          td.textContent = val;
+          tr.appendChild(td);
+        }
+        body.appendChild(tr);
+      }
+    }
+
+    $("filter").addEventListener("input", (e) => render(e.target.value));
+
+    $("run").addEventListener("click", async () => {
+      const zipPath = $("zip").value.trim();
+      const dirPath = $("dir").value.trim();
+      $("err").textContent = "";
+      if (!zipPath || !dirPath) {
+        $("err").textContent = "Enter both ZIP path and folder path.";
+        return;
+      }
+      if (!invoke) {
+        $("err").textContent = "Tauri API not found. Run inside Tauri app.";
+        return;
+      }
+      $("run").disabled = true;
+      $("run").textContent = "Scanning...";
+      try {
+        const raw = await invoke("scan_duplicates", { zipPath, dirPath });
+        const data = JSON.parse(raw);
+        lastDups = data.duplicates || [];
+        $("stats").textContent =
+          `ZIP files: ${data.zip_files}  |  Folder files: ${data.folder_files}  |  Duplicates: ${data.duplicate_count} (${fmtBytes(data.duplicate_bytes)})`;
+        $("results").hidden = false;
+        render($("filter").value);
+      } catch (e) {
+        $("err").textContent = String(e);
+      } finally {
+        $("run").disabled = false;
+        $("run").textContent = "Scan";
+      }
+    });
+  </script>
+</body>
+</html>
