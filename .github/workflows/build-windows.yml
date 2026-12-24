@@ -16,12 +16,12 @@ jobs:
 
       - uses: ilammy/msvc-dev-cmd@v1
 
-      - name: Build dupcheck.exe (C)
+      - name: Build twincheck engine (C)
         run: |
-          cd c
-          cl /O2 dupcheck.c /Fe:dupcheck.exe
+          cd engine
+          cl /O2 twincheck.c /Fe:twincheck-cli.exe
           New-Item -ItemType Directory -Force -Path ..\ui\src-tauri\bin | Out-Null
-          Copy-Item dupcheck.exe ..\ui\src-tauri\bin\dupcheck.exe
+          Copy-Item twincheck-cli.exe ..\ui\src-tauri\bin\twincheck.exe
 
       - uses: actions/setup-node@v4
         with:
@@ -40,7 +40,7 @@ jobs:
         with:
           name: twincheck-windows
           path: |
-            c/dupcheck.exe
+            engine/twincheck-cli.exe
             ui/src-tauri/target/release/bundle/msi/*.msi
             ui/src-tauri/target/release/bundle/nsis/*.exe
 
@@ -54,12 +54,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev rpm
 
-      - name: Build dupcheck (C)
+      - name: Build twincheck engine (C)
         run: |
-          cd c
+          cd engine
           make
           mkdir -p ../ui/src-tauri/bin
-          cp dupcheck ../ui/src-tauri/bin/dupcheck
+          cp twincheck ../ui/src-tauri/bin/twincheck
 
       - uses: actions/setup-node@v4
         with:
@@ -78,7 +78,7 @@ jobs:
         with:
           name: twincheck-linux
           path: |
-            c/dupcheck
+            engine/twincheck
             ui/src-tauri/target/release/bundle/deb/*.deb
             ui/src-tauri/target/release/bundle/appimage/*.AppImage
             ui/src-tauri/target/release/bundle/rpm/*.rpm

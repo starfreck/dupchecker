@@ -1,5 +1,5 @@
 [package]
-name = "dupcheck-ui"
+name = "twincheck"
 version = "0.1.0"
 edition = "2021"
 

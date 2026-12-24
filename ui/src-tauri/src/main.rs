@@ -3,8 +3,8 @@
 use std::path::PathBuf;
 use std::process::Command;
 
-fn dupcheck_bin() -> PathBuf {
-    let exe = if cfg!(windows) { "dupcheck.exe" } else { "dupcheck" };
+fn twincheck_bin() -> PathBuf {
+    let exe = if cfg!(windows) { "twincheck.exe" } else { "twincheck" };
     if let Ok(cur) = std::env::current_exe() {
         if let Some(dir) = cur.parent() {
             let beside = dir.join(exe);
@@ -59,7 +59,7 @@ async fn pick_folder(app: tauri::AppHandle) -> Option<String> {
 
 #[tauri::command]
 async fn scan_duplicates(path_a: String, path_b: String) -> Result<String, String> {
-    let bin = dupcheck_bin();
+    let bin = twincheck_bin();
     let out = tauri::async_runtime::spawn_blocking(move || {
         let mut cmd = Command::new(&bin);
         cmd.args(["--a", &path_a, "--b", &path_b, "--json"]);
