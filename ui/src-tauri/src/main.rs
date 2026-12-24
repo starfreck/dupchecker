@@ -15,6 +15,12 @@ fn dupcheck_bin() -> PathBuf {
             if in_bin.exists() {
                 return in_bin;
             }
+            if let Some(contents) = dir.parent() {
+                let in_res = contents.join("Resources").join("bin").join(exe);
+                if in_res.exists() {
+                    return in_res;
+                }
+            }
         }
     }
     PathBuf::from(exe)
